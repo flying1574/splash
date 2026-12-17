@@ -27,33 +27,37 @@ jobs:
       - name: Install the Metal toolchain
         uses: ./.github/actions/metal-toolchain
       - name: Build Metal libraries
+        id: build
+        continue-on-error: true
         run: |
-          set -o pipefail
-          if ! make -j"$(sysctl -n hw.ncpu)" build/splash.metallib build/hot-step.metallib 2>&1 | tee /tmp/build.log; then
-            {
-              echo '### Metal build log tail'
-              echo '```'
-              tail -n 60 /tmp/build.log
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            err=$(grep -m 4 -E 'error:|Error [0-9]|No such file|not found|stop' /tmp/build.log | head -4 | tr '\n' ' | ')
-            echo "::error title=metal-build-failure::${err:-see job summary and log}"
-            exit 1
-          fi
-          ls -lh build/splash.metallib build/hot-step.metallib
+          set +e
+          make -j"$(sysctl -n hw.ncpu)" build/splash.metallib build/hot-step.metallib > /tmp/build.log 2>&1
+          rc=$?
+          cat /tmp/build.log
+          exit $rc
       - name: Upload Metal artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: splash-local-metal-${{ github.sha }}
           path: |
             build/splash.metallib
             build/hot-step.metallib
+            /tmp/build.log
+          if-no-files-found: ignore
       - name: Publish release assets
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="local-m4-build-${{ github.run_number }}"
-          gh release create "$tag" build/splash.metallib build/hot-step.metallib \
+          files=(/tmp/build.log)
+          [ -f build/splash.metallib ] && files+=(build/splash.metallib)
+          [ -f build/hot-step.metallib ] && files+=(build/hot-step.metallib)
+          gh release create "$tag" "${files[@]}" \
             --repo "${{ github.repository }}" \
             --title "$tag" \
             --notes "Local Metal build of ${{ github.sha }}"
+      - name: Fail job if Metal build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
