@@ -16,13 +16,30 @@ jobs:
       - uses: actions/checkout@v4
       - name: Show Xcode and Metal
         run: |
-          xcodebuild -version
-          xcrun -sdk macosx metal --version || true
+          set -o pipefail
+          {
+            echo "Xcode/Metal toolchain:"
+            echo '```'
+            xcodebuild -version
+            xcrun -sdk macosx metal --version || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install the Metal toolchain
         uses: ./.github/actions/metal-toolchain
       - name: Build Metal libraries
         run: |
-          make -j"$(sysctl -n hw.ncpu)" build/splash.metallib build/hot-step.metallib
+          set -o pipefail
+          if ! make -j"$(sysctl -n hw.ncpu)" build/splash.metallib build/hot-step.metallib 2>&1 | tee /tmp/build.log; then
+            {
+              echo '### Metal build log tail'
+              echo '```'
+              tail -n 60 /tmp/build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            err=$(grep -m 4 -E 'error:|Error [0-9]|No such file|not found|stop' /tmp/build.log | head -4 | tr '\n' ' | ')
+            echo "::error title=metal-build-failure::${err:-see job summary and log}"
+            exit 1
+          fi
           ls -lh build/splash.metallib build/hot-step.metallib
       - name: Upload Metal artifact
         uses: actions/upload-artifact@v4
