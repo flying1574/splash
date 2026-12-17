@@ -71,3 +71,27 @@ Category share of captured kernel time:
    lengths.
 3. Dense `gguf_decode_sg_*` family is 30-38% and worth following once the
    first target is measured.
+
+## Follow-up: the three fp32 logits dispatches
+
+Debug instrumentation on the 512-token run shows the three
+`gguf_decode_sg_af8g64_l1_a_f32` dispatches are not three verify rows or three
+shards of one head:
+
+- target head: `rows=8`, `vocab=248320`, 1 dispatch;
+- DFlash draft head: `rows=8`, `vocab=96064`, 2 segments, 2 dispatches.
+
+The target head reads about 572 MB of 8-bit affine weights and the draft head
+about 221 MB per cycle. At 8K census totals of 7.845 ms (auto/register) and
+7.862 ms (staged tile, after forcing 8-bit large projections onto
+`gguf_decode_af8g64_m8_a_f32`), this is ~100 GB/s and already near the M4 Air
+memory-bandwidth ceiling. Token digests matched (`3bd46f7f94015fbc` on 512,
+`68ab70b71bc5f8db` on 8K). A 512-token staged-tile test initially looked
+faster, but did not reproduce at 8K; the selection change was reverted.
+The 16-row staged tile (`gguf_decode_af8g64_m16_a_f32`) was slower.
+
+Therefore the logits head is bandwidth-saturated rather than dispatch-layout
+limited; the first real kernel optimization target should shift to a kernel
+whose effective bandwidth/compute efficiency is below the ceiling (MoE
+`gate_up`/`down`, dense fused projections, or expert-load overlap), not head
+row batching or tile switching.
