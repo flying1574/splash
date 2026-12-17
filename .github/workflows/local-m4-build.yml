@@ -31,7 +31,7 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          make -j"$(sysctl -n hw.ncpu)" build/splash.metallib build/hot-step.metallib > /tmp/build.log 2>&1
+          make -j"$(sysctl -n hw.ncpu)" build/splash.metallib build/host-step.metallib > /tmp/build.log 2>&1
           rc=$?
           cat /tmp/build.log
           exit $rc
@@ -42,7 +42,7 @@ jobs:
           name: splash-local-metal-${{ github.sha }}
           path: |
             build/splash.metallib
-            build/hot-step.metallib
+            build/host-step.metallib
             /tmp/build.log
           if-no-files-found: ignore
       - name: Publish release assets
@@ -53,7 +53,7 @@ jobs:
           tag="local-m4-build-${{ github.run_number }}"
           files=(/tmp/build.log)
           [ -f build/splash.metallib ] && files+=(build/splash.metallib)
-          [ -f build/hot-step.metallib ] && files+=(build/hot-step.metallib)
+          [ -f build/host-step.metallib ] && files+=(build/host-step.metallib)
           gh release create "$tag" "${files[@]}" \
             --repo "${{ github.repository }}" \
             --title "$tag" \
