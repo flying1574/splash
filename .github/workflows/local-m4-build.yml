@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-metal:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -18,21 +18,17 @@ jobs:
         run: |
           xcodebuild -version
           xcrun -sdk macosx metal --version || true
-      - name: Install Python 3.13
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install python@3.13
       - name: Install the Metal toolchain
         uses: ./.github/actions/metal-toolchain
-      - name: Build engine and Metal libraries
+      - name: Build Metal libraries
         run: |
-          python_bin="$(brew --prefix python@3.13)/bin/python3.13"
-          make -j"$(sysctl -n hw.ncpu)" build/splash.metallib build/hot-step.metallib build/splash PYTHON_CANDIDATES="$python_bin"
-          ls -lh build/splash build/splash.metallib build/hot-step.metallib
-      - name: Upload binary artifact
+          make -j"$(sysctl -n hw.ncpu)" build/splash.metallib build/hot-step.metallib
+          ls -lh build/splash.metallib build/hot-step.metallib
+      - name: Upload Metal artifact
         uses: actions/upload-artifact@v4
         with:
-          name: splash-local-m4-${{ github.sha }}
+          name: splash-local-metal-${{ github.sha }}
           path: |
-            build/splash
             build/splash.metallib
             build/hot-step.metallib
       - name: Publish release assets
@@ -40,7 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="local-m4-build-${{ github.run_number }}"
-          gh release create "$tag" build/splash build/splash.metallib build/hot-step.metallib \
+          gh release create "$tag" build/splash.metallib build/hot-step.metallib \
             --repo "${{ github.repository }}" \
             --title "$tag" \
             --notes "Local Metal build of ${{ github.sha }}"
