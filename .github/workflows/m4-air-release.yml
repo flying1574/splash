@@ -1,0 +1,68 @@
+name: M4 Air Qwen4 fork release
+
+on:
+  push:
+    tags: [1.8.2-m4air.*]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode and Metal
+        run: |
+          set -euo pipefail
+          {
+            echo "Xcode/Metal toolchain:"
+            echo '```'
+            xcodebuild -version
+            command -v python3.13 || true
+            python3.13 --version || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install the Metal toolchain
+        uses: ./.github/actions/metal-toolchain
+      - name: Build runtime archive
+        run: |
+          set -o pipefail
+          version="${GITHUB_REF_NAME}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          make -j"$(sysctl -n hw.ncpu)" package RELEASE_VERSION="$version" > /tmp/package.log 2>&1
+          rc=$?
+          tail -80 /tmp/package.log
+          exit $rc
+      - name: Verify packaged runtime
+        run: |
+          set -euo pipefail
+          archive="dist/splash-${VERSION}-arm64-macos26.tar.gz"
+          sha_file="${archive}.sha256"
+          test -f "$archive"
+          test -f "$sha_file"
+          (cd dist && shasum -a 256 -c "$(basename "$sha_file")")
+          tmp=$(mktemp -d)
+          tar -xzf "$archive" -C "$tmp"
+          root="$tmp/splash-${VERSION}-arm64-macos26"
+          test -x "$root/engine/splash"
+          test -f "$root/engine/splash.metallib"
+          grep -q "\"version\": \"${VERSION}\"" "$root/release.json"
+          "$root/python/bin/python3" -s -u "$root/install/launcher.py" --version
+          "$root/python/bin/python3" -s -u "$root/install/launcher.py" --help >/dev/null
+          rm -rf "$tmp"
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -f "docs/release-notes/${VERSION}.md"
+          gh release create "${VERSION}" \
+            "dist/splash-${VERSION}-arm64-macos26.tar.gz" \
+            "dist/splash-${VERSION}-arm64-macos26.tar.gz.sha256" \
+            /tmp/package.log \
+            --repo "${{ github.repository }}" \
+            --title "Splash ${VERSION} (M4 Air Qwen4 fork)" \
+            --notes-file "docs/release-notes/${VERSION}.md" \
+            --prerelease
