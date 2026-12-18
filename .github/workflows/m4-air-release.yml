@@ -42,13 +42,19 @@ jobs:
           sha_file="${archive}.sha256"
           test -f "$archive"
           test -f "$sha_file"
-          (cd dist && shasum -a 256 -c "$(basename "$sha_file")")
+          expected=$(tr -d '[:space:]' < "$sha_file")
+          actual=$(shasum -a 256 "$archive" | awk '{print $1}')
+          echo "sha256 expected=$expected"
+          echo "sha256 actual=$actual"
+          test "$expected" = "$actual"
           tmp=$(mktemp -d)
           tar -xzf "$archive" -C "$tmp"
           root="$tmp/splash-${VERSION}-arm64-macos26"
           test -x "$root/engine/splash"
           test -f "$root/engine/splash.metallib"
           grep -q "\"version\": \"${VERSION}\"" "$root/release.json"
+          echo "release.json:"
+          cat "$root/release.json"
           "$root/python/bin/python3" -s -u "$root/install/launcher.py" --version
           "$root/python/bin/python3" -s -u "$root/install/launcher.py" --help >/dev/null
           rm -rf "$tmp"
