@@ -2,7 +2,7 @@
 
 > **Unofficial fork of [incoai/splash](https://github.com/incoai/splash).**
 > This repository hosts M4 Air / Qwen4 performance experiments and fork builds on top of upstream Splash.
-> Current fork release: **`1.8.2-m4air.1`** (branch `m4-air-qwen4`) — upstream Splash 1.8.2 + upstream PR #1233 + M4 Air profiling/tuning notes.
+> Current fork release: **`1.8.2-m4air.2`** (branches `main` / `m4-air-qwen4`) — upstream Splash 1.8.2 + PR #1233 + PR #1307/#1245/#1246/#1200/#1257/#1224/#1269/#1215-subset + M4 Air profiling/tuning notes.
 > Upstream `incoai/splash` remains the canonical project and the source of all upstream releases.
 
 [![CI](https://github.com/incoai/splash/actions/workflows/ci.yml/badge.svg)](https://github.com/incoai/splash/actions/workflows/ci.yml)
