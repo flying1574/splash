@@ -54,5 +54,5 @@ Isolated v1 test on Qwen4 tokenizer.json:
 - No speed patch from this investigation was kept; default auto verify rows and default draft shards remain best.
 - C++ scan results (8K, single-round screening): default auto 51.6 cold / 61.4 hot; `--verify-rows all` 51.1/57.4; fixed rows 4–8 slower; draft shards 8/16 slower; `--max-concurrent-requests 1` no gain.
 - Logits-head staged-tile trial reverted (no gain at 8K).
-- Benchmark-repository records: `docs/en/splash-optimization-investigation.md` and `docs/zh-CN/splash-optimization-investigation.md` in flying1574/qwen4-35b-a3b-m4-32gb-bench.
+- Benchmark-repository records: see `flying1574/qwen4-35b-a3b-m4-32gb-bench` (`splash-optimization-investigation` in English and Simplified Chinese).
 - If resumed: investigate DFlash2 nondeterminism/acceptance first; add real GPU timestamp/counter instrumentation before MoE kernel edits; optimize long-context prefill separately for TTFT.
