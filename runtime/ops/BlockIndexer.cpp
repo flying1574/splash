@@ -21,6 +21,18 @@ namespace {
 constexpr uint64_t kKeyBytes = BLOCK_INDEXER_DIMENSION * sizeof(uint16_t);
 constexpr uint64_t kPendingBytes = BLOCK_INDEXER_PENDING * kKeyBytes;
 
+// A score threadgroup loops over a run of its row tile's steps of
+// BLOCK_INDEXER_SCORE_BLOCKS blocks, at most kScoreSteps, as few as leave the
+// dispatch kScoreGroups threadgroups: the threadgroups of each of `rowTiles`
+// row tiles over `blockTiles` steps (the score kernels' grid x), none for no
+// step.
+constexpr uint64_t kScoreSteps = 8, kScoreGroups = 256;
+uint32_t scoreGroups(uint32_t rowTiles, uint32_t blockTiles) {
+  const uint64_t steps =
+      std::clamp<uint64_t>((uint64_t{rowTiles} * blockTiles + kScoreGroups - 1) / kScoreGroups, 1, kScoreSteps);
+  return static_cast<uint32_t>((blockTiles + steps - 1) / steps);
+}
+
 // The parameters of a prompt sequence's dispatches.
 BlockIndexerSequenceParams sequenceParams(const IndexerSequence &sequence) {
   if (!sequence.rows) throw std::invalid_argument("invalid indexer sequence");
@@ -130,14 +142,20 @@ void BlockIndexer::addSelect(metal::CommandGraph &graph, metal::MetalBuffer quer
   requireBytes(scores, uint64_t{std::min(scoreRows, sequence.rows)} * sequence.scoreStride * sizeof(float),
                "indexer score");
   requireBytes(mask, uint64_t{sequence.rows} * sequence.maskWords * sizeof(uint32_t), "indexer bitmap");
-  // The rows in batches of the scratch's rows.
+  // The rows in batches of the scratch's rows: a batch's whole 64-row tiles
+  // on the 64-row kernel, its rows past them in tiles of 8 on the 8-row one.
+  const uint32_t blockTiles = (blocks + BLOCK_INDEXER_SCORE_BLOCKS - 1) / BLOCK_INDEXER_SCORE_BLOCKS;
+  const auto score = [&](const char *kernel, uint32_t rowTiles) {
+    if (rowTiles)
+      graph.add(kernel, {queries, sequence.indexTable, scores}, params,
+                {scoreGroups(rowTiles, blockTiles), rowTiles, 1}, {BLOCK_INDEXER_SCORE_THREADS, 1, 1});
+  };
   for (uint32_t offset = 0; offset < sequence.rows; offset += scoreRows) {
     params.row_offset = offset;
     params.rows = std::min(scoreRows, sequence.rows - offset);
-    graph.add("block_indexer_score", {queries, sequence.indexTable, scores}, params,
-              {(blocks + BLOCK_INDEXER_SCORE_BLOCKS - 1) / BLOCK_INDEXER_SCORE_BLOCKS,
-               (params.rows + BLOCK_INDEXER_SCORE_ROWS - 1) / BLOCK_INDEXER_SCORE_ROWS, 1},
-              {BLOCK_INDEXER_SCORE_THREADS, 1, 1});
+    score("block_indexer_score", params.rows / BLOCK_INDEXER_PREFILL_ROWS);
+    score("block_indexer_score_small",
+          (params.rows % BLOCK_INDEXER_PREFILL_ROWS + BLOCK_INDEXER_SCORE_ROWS - 1) / BLOCK_INDEXER_SCORE_ROWS);
     graph.add("block_indexer_select", {scores, mask}, params, {params.rows, 1, 1},
               {BLOCK_INDEXER_SELECT_THREADS, 1, 1});
   }
@@ -235,13 +253,14 @@ void BlockIndexer::addTreeSelect(metal::CommandGraph &graph, metal::MetalBuffer 
   requireBytes(blockKeys, uint64_t{rows.rows} * kKeyBytes, "indexer block keys");
   requireBytes(scores, uint64_t{rows.rows} * rows.scoreStride * sizeof(float), "indexer score");
   const auto tables = laneBindings(rows.index.tables);
-  // The history's tiles, then each row of tiles' last, the step's own blocks.
-  graph.add("block_indexer_score_tree",
+  // A lane's rows in one tile of the lane cap's rows: the threadgroups of the
+  // history's steps, then the last, the step's own blocks.
+  const uint32_t historyTiles = (history + BLOCK_INDEXER_SCORE_BLOCKS - 1) / BLOCK_INDEXER_SCORE_BLOCKS;
+  graph.add(rows.laneCap <= BLOCK_INDEXER_SCORE_ROWS ? "block_indexer_score_tree" : "block_indexer_score_tree16",
             {std::move(queries), std::move(blockKeys), rows.tree, rows.laneRows,
              tables[0], tables[1], tables[2], tables[3], tables[4], tables[5], tables[6], tables[7], scores},
             params,
-            {(history + BLOCK_INDEXER_SCORE_BLOCKS - 1) / BLOCK_INDEXER_SCORE_BLOCKS + 1,
-             (rows.laneCap + BLOCK_INDEXER_SCORE_ROWS - 1) / BLOCK_INDEXER_SCORE_ROWS, params.lanes},
+            {scoreGroups(params.lanes, historyTiles) + 1, 1, params.lanes},
             {BLOCK_INDEXER_SCORE_THREADS, 1, 1});
   addTreeRank(graph, std::move(scores), std::move(mask), std::move(rowMasks), rows, std::move(selectScratch));
 }

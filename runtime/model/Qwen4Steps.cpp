@@ -142,10 +142,12 @@ std::vector<Tensor> tensors(const QwenTargetGeometry &g, uint64_t pleRowBytes, b
       result.push_back({&Qwen4Scratch::qsaSelectScratch, ops::BlockIndexer::selectScratchRowBytes(), 0, false});
   }
   // A streamed table's step stages up to every row id's row, each distinct
-  // one once, and each id's slot.
+  // one once, and each id's slot, one for all of a prefill command's chunks,
+  // which stage in turn: a chunk's stage runs once the work before it, the
+  // gather of the chunk before it included, completed (addPrefillStage).
   if (pleRowBytes) {
-    result.push_back({&Qwen4Scratch::pleSlots, bytesFor<uint32_t>(g.pleHeads()), 0, true});
-    result.push_back({&Qwen4Scratch::pleStaging, uint64_t{g.pleHeads()} * pleRowBytes, 0, true});
+    result.push_back({&Qwen4Scratch::pleSlots, bytesFor<uint32_t>(g.pleHeads()), 0, false});
+    result.push_back({&Qwen4Scratch::pleStaging, uint64_t{g.pleHeads()} * pleRowBytes, 0, false});
   }
   // A runtime LoRA adapter's shared-expert FFN beside the MoE passes
   // (QwenTargetGeometry::sharedExpertLora), of a target that is not looped.

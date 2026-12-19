@@ -1146,7 +1146,7 @@ void qsaTest(MetalBackend &backend, QsaCase c) {
                        draftRope, draftRope, {laneRows, 0, ropeScale}, laneRows);
   ops::BlockIndexer::addProject(graph, upload(backend, query), upload(backend, stepKeys), {upload(backend, qnP), true},
                                 cosT, sinT, queries, keys, laneRowsOf(backend, blocks), {lanes, laneRows, rows});
-  constexpr uint32_t scoreRows = 8;
+  const uint32_t scoreRows = rows >= BLOCK_INDEXER_PREFILL_ROWS ? rows : 8;
   // Poisoned bitmaps: the select writes every word a tile's lists read.
   MetalBuffer scores = scratch(backend, uint64_t{scoreRows} * stride * 4),
               mask = upload(backend, std::vector<uint32_t>(uint64_t{laneRows} * words, ~0u));
@@ -2942,6 +2942,10 @@ int main(int argc, const char *argv[]) {
         // lanes on both sides of it.
         qsaTest(backend, {2061, 16, 512, 0, 1, 1023});
         qsaTest(backend, {2047, 8, 512, 0, SPLASH_MAXIMUM_BATCH_WIDTH, 509});
+        // Whole 64-row prefill tile plus 8-row tail on the 64-row score kernel
+        // and 12-bit two-pass radix select, plus 256K (65,536-block) boundary.
+        qsaTest(backend, {4096, 72, 512, 0, 1, 2048});
+        qsaTest(backend, {262144, 8, 512, 0, 1, 4096});
         // Past 32 768 blocks, where each select thread owns two bitmap words.
         qsaTest(backend, {140000, 8, 512, 0, 1, 2047});
         // With YaRN: a full batch of lanes, and a row at the end of the

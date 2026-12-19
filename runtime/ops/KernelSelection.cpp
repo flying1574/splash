@@ -157,7 +157,7 @@ SplitChoice waveSplits(const WaveLaw &law, uint32_t n, uint32_t k, uint32_t rows
   if (wide) tile.saturating = law.wideSaturating;
   SplitChoice best;
   uint64_t least = UINT64_MAX;
-  for (uint32_t splits = 1; splits <= law.maximumSplits && (k / 32) % splits == 0 &&
+  for (uint32_t splits = 1; splits <= law.maximumSplits && stagedTakesSplits(k, splits) &&
                             (splits == 1 || k / splits >= law.partitionInputs);
        splits *= 2) {
     const uint32_t steps = k / 32 / splits;

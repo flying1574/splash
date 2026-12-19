@@ -126,6 +126,12 @@ enum class LinearTile : uint8_t { GgufStaged, GgufPrefill, GgufRegister, GgufPre
 // and an up plan (LinearEpilogue).
 inline constexpr uint32_t kMaximumDecodeTileRows = GGUF_ROW_GROUP_ROWS;
 inline constexpr uint32_t kMaximumStagedRows = GGUF_STAGED_ROWS;
+// Whether the staged tile runs K in `splits` partitions: each of whole pairs
+// of its steps of GGUF_STAGED_STEP inputs, so that every one starts on an even
+// step, avoiding the 10-core M4 shader-validation second-stage overwrite.
+[[nodiscard]] constexpr bool stagedTakesSplits(uint32_t k, uint32_t splits) noexcept {
+  return splits == 1 || k / GGUF_STAGED_STEP % (2 * splits) == 0;
+}
 // The register tile computes its rows in groups of an activation table's tile
 // (Table16, metal/abi/Gguf.h): a plan of r rows stores ⌈r / 8⌉ of them, at
 // most four (its kernels' lanes, kRegisterTableTiles), so it holds plans of
